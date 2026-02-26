@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scorchers</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @font-face {
+    font-family: 'DOS';
+    src: local('Courier New'), local('Consolas'), local('monospace');
+  }
+
+  body {
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Courier New', Consolas, monospace;
+  }
+
+  #game-container {
+    position: relative;
+    width: 960px;
+    height: 600px;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+
+  /* Scanline overlay */
+  #scanlines {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    z-index: 2;
+  }
+
+  /* UI overlay */
+  #ui-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  #ui-overlay > * { pointer-events: auto; }
+
+  /* HUD bar */
+  #hud {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 36px;
+    background: rgba(0,0,0,0.85);
+    border-bottom: 2px solid #444;
+    padding: 0 16px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #ccc;
+    z-index: 4;
+  }
+
+  #hud .hud-section { display: flex; align-items: center; gap: 16px; }
+  #hud .player-name { font-weight: bold; }
+  #hud .stat { color: #999; }
+  #hud .stat span { color: #fff; }
+
+  #wind-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #wind-arrow {
+    font-size: 16px;
+    transition: transform 0.3s;
+  }
+
+  /* Menu screen */
+  #menu-screen {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.92);
+    z-index: 10;
+  }
+
+  #menu-screen h1 {
+    font-size: 52px;
+    color: #f72;
+    text-shadow: 0 0 20px rgba(255,120,30,0.6), 0 0 60px rgba(255,60,0,0.3);
+    margin-bottom: 8px;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+  }
+
+  #menu-screen .subtitle {
+    color: #886;
+    font-size: 13px;
+    margin-bottom: 40px;
+    letter-spacing: 2px;
+  }
+
+  .menu-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    color: #aaa;
+    font-size: 14px;
+  }
+
+  .menu-row label { min-width: 80px; text-align: right; }
+
+  select, button {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 14px;
+    background: #222;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 6px 14px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  select:hover, button:hover { border-color: #f72; color: #fff; }
+
+  button.primary {
+    background: #a33;
+    border-color: #f55;
+    color: #fff;
+    font-size: 16px;
+    padding: 10px 32px;
+    margin-top: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  button.primary:hover { background: #c44; border-color: #f77; }
+
+  /* Game over */
+  #gameover-screen {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.88);
+    z-index: 10;
+  }
+
+  #gameover-screen h2 {
+    font-size: 36px;
+    margin-bottom: 12px;
+    letter-spacing: 4px;
+  }
+
+  #gameover-screen .winner-name {
+    font-size: 20px;
+    color: #ccc;
+    margin-bottom: 30px;
+  }
+
+  /* Help overlay */
+  #help-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.9);
+    z-index: 15;
+    color: #ccc;
+    font-size: 14px;
+  }
+
+  #help-overlay h3 {
+    color: #f72;
+    font-size: 22px;
+    margin-bottom: 20px;
+    letter-spacing: 3px;
+  }
+
+  #help-overlay .help-row {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 8px;
+    width: 320px;
+  }
+
+  #help-overlay .help-key {
+    color: #fff;
+    min-width: 120px;
+    text-align: right;
+  }
+
+  #help-overlay .help-close {
+    margin-top: 24px;
+    color: #888;
+    font-size: 12px;
+  }
+
+  /* Fire button */
+  #fire-btn {
+    display: none;
+    position: absolute;
+    bottom: 14px;
+    right: 16px;
+    z-index: 5;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="canvas"></canvas>
+  <div id="scanlines"></div>
+
+  <div id="ui-overlay">
+    <div id="hud">
+      <div class="hud-section">
+        <span class="player-name" id="hud-player">--</span>
+        <span class="stat">WPN: <span id="hud-weapon">STANDARD</span></span>
+        <span class="stat">ANG: <span id="hud-angle">0</span>&deg;</span>
+        <span class="stat">PWR: <span id="hud-power">50</span></span>
+      </div>
+      <div class="hud-section">
+        <span id="wind-indicator" class="stat">
+          WIND: <span id="wind-arrow">&rarr;</span> <span id="hud-wind">0</span>
+        </span>
+        <span class="stat">HP: <span id="hud-hp">100</span></span>
+      </div>
+    </div>
+
+    <button id="fire-btn" class="primary">FIRE</button>
+  </div>
+
+  <!-- Menu -->
+  <div id="menu-screen">
+    <h1>Scorchers</h1>
+    <div class="subtitle">A Scorched Earth Tribute</div>
+    <div class="menu-row">
+      <label>Players:</label>
+      <select id="player-count">
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+      </select>
+    </div>
+    <button class="primary" id="btn-new-game">NEW GAME</button>
+  </div>
+
+  <!-- Game Over -->
+  <div id="gameover-screen">
+    <h2 id="gameover-title">VICTORY</h2>
+    <div class="winner-name" id="gameover-msg">Player 1 wins!</div>
+    <button class="primary" id="btn-restart">NEW GAME</button>
+  </div>
+
+  <!-- Help -->
+  <div id="help-overlay">
+    <h3>CONTROLS</h3>
+    <div class="help-row"><span class="help-key">LEFT / RIGHT</span><span>Adjust angle</span></div>
+    <div class="help-row"><span class="help-key">UP / DOWN</span><span>Adjust power</span></div>
+    <div class="help-row"><span class="help-key">SPACE / ENTER</span><span>Fire</span></div>
+    <div class="help-row"><span class="help-key">TAB</span><span>Cycle weapon</span></div>
+    <div class="help-row"><span class="help-key">1 - 7</span><span>Select weapon</span></div>
+    <div class="help-row"><span class="help-key">H</span><span>Toggle help</span></div>
+    <div class="help-close">Press any key to close</div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// SECTION 1: CONFIG
+// ============================================================
+const Game = {};
+
+Game.Config = {
+  WIDTH: 960,
+  HEIGHT: 600,
+  TERRAIN_ROUGHNESS: 0.55,
+  TERRAIN_MIN: 0.25,    // min height as fraction of canvas
+  TERRAIN_MAX: 0.70,    // max height as fraction
+  GRAVITY: 280,         // px/s^2
+  MAX_POWER: 100,
+  POWER_VELOCITY_SCALE: 5.5,
+  EXPLOSION_RADIUS: 35,
+  EXPLOSION_DAMAGE: 60,
+  DAMAGE_FALLOFF_RADIUS: 55,
+  TANK_WIDTH: 30,
+  TANK_HEIGHT: 12,
+  TURRET_LENGTH: 20,
+  WIND_MAX: 60,         // px/s^2
+  PARTICLE_COUNT: 30,
+  TRAIL_INTERVAL: 0.025,
+  SHAKE_DURATION: 0.25,
+  SHAKE_MAGNITUDE: 6,
+  FALL_SPEED: 200,
+  COLORS: [
+    '#e44', '#4ae', '#4e4', '#ea4', '#e4e', '#4ee'
+  ],
+  NAMES: [
+    'RED', 'BLUE', 'GREEN', 'YELLOW', 'MAGENTA', 'CYAN'
+  ],
+  WEAPONS: [
+    { name: 'STANDARD',   type: 'normal', radius: 35, damage: 60, falloff: 55, particles: 30, shake: 6,  ammo: null, color: '#fff',    glow: 'rgba(255,200,100,0.5)' },
+    { name: 'HEAVY',      type: 'normal', radius: 50, damage: 80, falloff: 70, particles: 45, shake: 8,  ammo: 3,    color: '#fa0',    glow: 'rgba(255,160,0,0.5)' },
+    { name: 'BABY NUKE',  type: 'normal', radius: 80, damage: 100,falloff: 100,particles: 70, shake: 14, ammo: 1,    color: '#f44',    glow: 'rgba(255,60,60,0.6)' },
+    { name: 'MIRV',       type: 'mirv',   radius: 30, damage: 45, falloff: 45, particles: 20, shake: 5,  ammo: 2,    color: '#4ef',    glow: 'rgba(80,240,255,0.5)' },
+    { name: 'DIRT BOMB',  type: 'dirt',   radius: 40, damage: 0,  falloff: 0,  particles: 25, shake: 4,  ammo: 2,    color: '#a85',    glow: 'rgba(170,136,85,0.5)' },
+    { name: 'ROLLER',     type: 'roller', radius: 25, damage: 50, falloff: 40, particles: 22, shake: 5,  ammo: 2,    color: '#ee4',    glow: 'rgba(240,240,60,0.5)' },
+    { name: 'FISSURE',    type: 'fractal',radius: 34, damage: 52, falloff: 52, particles: 30, shake: 7,  ammo: 1,    color: '#2a3a18', glow: 'rgba(42,58,24,0.5)' }
+  ]
+};
+
+// ============================================================
+// SECTION 2: UTILS
+// ============================================================
+Game.Utils = {
+  lerp(a, b, t) { return a + (b - a) * t; },
+  clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); },
+  rand(lo, hi) { return lo + Math.random() * (hi - lo); },
+  randInt(lo, hi) { return Math.floor(Game.Utils.rand(lo, hi + 1)); },
+  degToRad(d) { return d * Math.PI / 180; },
+  radToDeg(r) { return r * 180 / Math.PI; },
+  dist(x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+};
+
+// ============================================================
+// SECTION 3: TERRAIN
+// ============================================================
+Game.Terrain = {
+  heights: [],
+
+  generate(width, height) {
+    const C = Game.Config;
+    const h = new Float32Array(width);
+    h[0] = Game.Utils.rand(height * C.TERRAIN_MIN, height * C.TERRAIN_MAX);
+    h[width - 1] = Game.Utils.rand(height * C.TERRAIN_MIN, height * C.TERRAIN_MAX);
+    this._subdivide(h, 0, width - 1, C.TERRAIN_ROUGHNESS, height);
+    // Smooth pass
+    for (let s = 0; s < 3; s++) {
+      for (let i = 1; i < width - 1; i++) {
+        h[i] = (h[i - 1] + h[i] + h[i + 1]) / 3;
+      }
+    }
+    this.heights = h;
+  },
+
+  _subdivide(h, l, r, roughness, canvasH) {
+    if (r - l < 2) return;
+    const mid = (l + r) >> 1;
+    const avg = (h[l] + h[r]) / 2;
+    const range = (r - l) * roughness;
+    h[mid] = Game.Utils.clamp(
+      avg + Game.Utils.rand(-range, range),
+      canvasH * Game.Config.TERRAIN_MIN * 0.5,
+      canvasH * 0.85
+    );
+    this._subdivide(h, l, mid, roughness * 0.95, canvasH);
+    this._subdivide(h, mid, r, roughness * 0.95, canvasH);
+  },
+
+  getHeight(x) {
+    const ix = Game.Utils.clamp(Math.round(x), 0, this.heights.length - 1);
+    return this.heights[ix];
+  },
+
+  destroyCircle(cx, cy, radius) {
+    const C = Game.Config;
+    const h = this.heights;
+    for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(C.WIDTH - 1, Math.ceil(cx + radius)); x++) {
+      const groundY = C.HEIGHT - h[x]; // screen Y of terrain at x
+      const dx = x - cx;
+      const halfChord = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      const craterTop = cy - halfChord;
+      const craterBottom = cy + halfChord;
+      // Only dig into terrain that's within the crater circle
+      if (craterBottom > groundY) {
+        const digTop = Math.max(groundY, craterTop);
+        const digAmount = craterBottom - digTop;
+        if (digAmount > 0) {
+          h[x] = Math.max(0, h[x] - digAmount);
+        }
+      }
+    }
+  },
+
+  addMound(cx, cy, radius) {
+    const C = Game.Config;
+    const h = this.heights;
+    for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(C.WIDTH - 1, Math.ceil(cx + radius)); x++) {
+      const dx = x - cx;
+      const add = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      h[x] = Math.min(C.HEIGHT * 0.9, h[x] + add);
+    }
+  }
+};
+
+// ============================================================
+// SECTION 4: TANK
+// ============================================================
+Game.Tank = {
+  create(id, x, color, name) {
+    const C = Game.Config;
+    const terrainH = Game.Terrain.getHeight(x);
+    return {
+      id,
+      x,
+      y: C.HEIGHT - terrainH, // screen Y (top of ground)
+      color,
+      name,
+      hp: 100,
+      alive: true,
+      angle: 90,  // 0=right, 90=up, 180=left
+      power: 50,
+      fallVelocity: 0,
+      weapon: 0,
+      ammo: C.WEAPONS.map(w => w.ammo) // null = unlimited
+    };
+  },
+
+  draw(ctx, tank, isCurrent) {
+    if (!tank.alive) return;
+    const C = Game.Config;
+    const { x, y, color, angle } = tank;
+    const hw = C.TANK_WIDTH / 2;
+    const hh = C.TANK_HEIGHT / 2;
+
+    ctx.save();
+
+    // Glow for current player
+    if (isCurrent) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+    }
+
+    // Body
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - hw, y);
+    ctx.lineTo(x - hw + 4, y - C.TANK_HEIGHT);
+    ctx.lineTo(x + hw - 4, y - C.TANK_HEIGHT);
+    ctx.lineTo(x + hw, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dome
+    ctx.beginPath();
+    ctx.arc(x, y - C.TANK_HEIGHT, 7, Math.PI, 0);
+    ctx.fill();
+
+    // Turret
+    const rad = Game.Utils.degToRad(angle);
+    const tx = x + Math.cos(rad) * C.TURRET_LENGTH;
+    const ty = (y - C.TANK_HEIGHT) - Math.sin(rad) * C.TURRET_LENGTH;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y - C.TANK_HEIGHT);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+
+    // Health bar
+    if (tank.hp < 100) {
+      const barW = C.TANK_WIDTH + 6;
+      const barH = 4;
+      const barX = x - barW / 2;
+      const barY = y - C.TANK_HEIGHT - 18;
+      ctx.fillStyle = '#333';
+      ctx.fillRect(barX, barY, barW, barH);
+      const hpFrac = tank.hp / 100;
+      ctx.fillStyle = hpFrac > 0.5 ? '#4e4' : hpFrac > 0.25 ? '#ea4' : '#e44';
+      ctx.fillRect(barX, barY, barW * hpFrac, barH);
+    }
+
+    // Name tag for current player
+    if (isCurrent) {
+      ctx.fillStyle = color;
+      ctx.font = '10px Courier New, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(tank.name, x, y - C.TANK_HEIGHT - 24);
+    }
+
+    ctx.restore();
+  },
+
+  applyGravity(tank, dt) {
+    if (!tank.alive) return false;
+    const C = Game.Config;
+    const groundY = C.HEIGHT - Game.Terrain.getHeight(Math.round(tank.x));
+    if (tank.y < groundY) {
+      tank.fallVelocity += C.FALL_SPEED * dt;
+      tank.y = Math.min(tank.y + tank.fallVelocity * dt, groundY);
+      if (tank.y >= groundY) {
+        // Fall damage if velocity was high
+        if (tank.fallVelocity > 150) {
+          const dmg = Math.floor((tank.fallVelocity - 150) * 0.15);
+          tank.hp = Math.max(0, tank.hp - dmg);
+          if (tank.hp <= 0) tank.alive = false;
+        }
+        tank.fallVelocity = 0;
+      }
+      return true; // still falling
+    }
+    tank.y = groundY;
+    tank.fallVelocity = 0;
+    return false;
+  }
+};
+
+// ============================================================
+// SECTION 5: PROJECTILE
+// ============================================================
+Game.Projectile = {
+  active: null,
+  subProjectiles: [],
+  trail: [],
+  trailTimer: 0,
+  weaponId: 0,
+
+  fire(tank) {
+    const C = Game.Config;
+    const rad = Game.Utils.degToRad(tank.angle);
+    const speed = tank.power * C.POWER_VELOCITY_SCALE;
+    this.weaponId = tank.weapon;
+    this.active = {
+      x: tank.x + Math.cos(rad) * (C.TURRET_LENGTH + 2),
+      y: (tank.y - C.TANK_HEIGHT) - Math.sin(rad) * (C.TURRET_LENGTH + 2),
+      vx: Math.cos(rad) * speed,
+      vy: -Math.sin(rad) * speed,
+      owner: tank.id,
+      hasSplit: false,
+      isRolling: false,
+      rollTimer: 0,
+      rollDir: 0
+    };
+    this.subProjectiles = [];
+    this.trail = [];
+    this.trailTimer = 0;
+  },
+
+  _addTrail(x, y) {
+    this.trail.push({ x, y, life: 0.6, size: Game.Utils.rand(1.5, 3) });
+  },
+
+  _checkBounds(p) {
+    const C = Game.Config;
+    return p.x < -50 || p.x > C.WIDTH + 50 || p.y > C.HEIGHT + 50;
+  },
+
+  _checkTerrain(p) {
+    const C = Game.Config;
+    if (p.y <= 0) return false;
+    const ix = Math.round(p.x);
+    if (ix < 0 || ix >= C.WIDTH) return false;
+    return p.y >= C.HEIGHT - Game.Terrain.getHeight(ix);
+  },
+
+  update(dt, wind) {
+    const C = Game.Config;
+    const weapon = C.WEAPONS[this.weaponId];
+    const results = [];
+
+    // Update trail
+    this.trailTimer += dt;
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      this.trail[i].life -= dt;
+      if (this.trail[i].life <= 0) this.trail.splice(i, 1);
+    }
+
+    // Update main projectile
+    if (this.active) {
+      const p = this.active;
+
+      if (p.isRolling) {
+        // Roller: follow terrain surface with gravity
+        p.rollTimer -= dt;
+        // Compute terrain slope at current position
+        const ix0 = Game.Utils.clamp(Math.round(p.x), 1, C.WIDTH - 2);
+        const hL = Game.Terrain.getHeight(ix0 - 1);
+        const hR = Game.Terrain.getHeight(ix0 + 1);
+        const slope = (hR - hL) / 2; // positive = terrain rises to the right
+        // Rising terrain to the right should decelerate rightward motion
+        p.rollSpeed -= slope * 900 * dt;
+        // Friction to prevent infinite acceleration
+        p.rollSpeed *= Math.pow(0.98, dt * 60);
+        p.x += p.rollSpeed * dt;
+        const ix = Game.Utils.clamp(Math.round(p.x), 0, C.WIDTH - 1);
+        p.y = C.HEIGHT - Game.Terrain.getHeight(ix);
+        if (this.trailTimer >= C.TRAIL_INTERVAL) {
+          this.trailTimer = 0;
+          this._addTrail(p.x, p.y);
+        }
+        // Detonate on timer, out of bounds, stalled, or tank collision
+        let rollerDetonate = p.rollTimer <= 0 || p.x < 0 || p.x >= C.WIDTH
+          || (p.rollTimer < 1.0 && Math.abs(p.rollSpeed) < 5);
+        if (!rollerDetonate) {
+          for (const t of Game.State.tanks) {
+            if (!t.alive || t.id === p.owner) continue;
+            if (Math.abs(t.x - p.x) < C.TANK_WIDTH / 2) {
+              rollerDetonate = true;
+              break;
+            }
+          }
+        }
+        if (rollerDetonate) {
+          results.push({ type: 'hit', x: p.x, y: p.y, weaponId: this.weaponId });
+          this.active = null;
+        }
+      } else {
+        // Normal flight
+        const prevVy = p.vy;
+        p.vx += wind * dt;
+        p.vy += C.GRAVITY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        if (this.trailTimer >= C.TRAIL_INTERVAL) {
+          this.trailTimer = 0;
+          this._addTrail(p.x, p.y);
+        }
+
+        // MIRV split at apex
+        if (weapon.type === 'mirv' && !p.hasSplit && prevVy < 0 && p.vy >= 0) {
+          p.hasSplit = true;
+          for (let i = 0; i < 4; i++) {
+            this.subProjectiles.push({
+              x: p.x + Game.Utils.rand(-5, 5),
+              y: p.y,
+              vx: p.vx + Game.Utils.rand(-80, 80),
+              vy: p.vy + Game.Utils.rand(-20, 20),
+              owner: p.owner
+            });
+          }
+          this.active = null;
+        } else if (this._checkBounds(p)) {
+          this.active = null;
+          if (this.subProjectiles.length === 0) results.push('miss');
+        } else if (this._checkTerrain(p)) {
+          if (weapon.type === 'roller') {
+            p.isRolling = true;
+            p.rollTimer = 0.75;
+            // Carry horizontal velocity into roll speed
+            p.rollSpeed = Game.Utils.clamp(p.vx, -200, 200);
+            const ix = Game.Utils.clamp(Math.round(p.x), 0, C.WIDTH - 1);
+            p.y = C.HEIGHT - Game.Terrain.getHeight(ix);
+          } else {
+            results.push({ type: 'hit', x: p.x, y: p.y, weaponId: this.weaponId });
+            this.active = null;
+          }
+        }
+      }
+    }
+
+    // Update sub-projectiles (MIRV bomblets)
+    for (let i = this.subProjectiles.length - 1; i >= 0; i--) {
+      const s = this.subProjectiles[i];
+      s.vx += wind * dt;
+      s.vy += C.GRAVITY * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (this._checkBounds(s)) {
+        this.subProjectiles.splice(i, 1);
+      } else if (this._checkTerrain(s)) {
+        results.push({ type: 'hit', x: s.x, y: s.y, weaponId: this.weaponId });
+        this.subProjectiles.splice(i, 1);
+      }
+    }
+
+    // Check if everything is resolved
+    if (!this.active && this.subProjectiles.length === 0 && results.length === 0) {
+      this.trail = [];
+      return ['miss'];
+    }
+
+    return results.length > 0 ? results : null;
+  },
+
+  draw(ctx) {
+    const weapon = Game.Config.WEAPONS[this.weaponId];
+
+    // Trail
+    for (const t of this.trail) {
+      const a = t.life / 0.6;
+      ctx.fillStyle = `rgba(180,180,180,${a * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.size * a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Main projectile
+    if (this.active) {
+      const p = this.active;
+      const sz = p.isRolling ? 4 : 3;
+      ctx.fillStyle = weapon.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, sz, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = weapon.glow;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, sz + 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sub-projectiles (MIRV)
+    for (const s of this.subProjectiles) {
+      ctx.fillStyle = weapon.color;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = weapon.glow;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+};
+
+// ============================================================
+// SECTION 6: PARTICLE SYSTEM
+// ============================================================
+Game.Particles = {
+  particles: [],
+
+  explode(x, y, count, hueMin, hueMax) {
+    const h0 = hueMin != null ? hueMin : 10;
+    const h1 = hueMax != null ? hueMax : 50;
+    for (let i = 0; i < count; i++) {
+      const angle = Game.Utils.rand(0, Math.PI * 2);
+      const speed = Game.Utils.rand(40, 200);
+      const hue = Game.Utils.rand(h0, h1);
+      const life = Game.Utils.rand(0.3, 0.9);
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - Game.Utils.rand(20, 80),
+        life, maxLife: life,
+        size: Game.Utils.rand(2, 5),
+        color: `hsl(${hue}, 100%, ${Game.Utils.randInt(50, 80)}%)`
+      });
+    }
+    // Debris chunks
+    for (let i = 0; i < 8; i++) {
+      const angle = Game.Utils.rand(0, Math.PI * 2);
+      const speed = Game.Utils.rand(60, 160);
+      const life = Game.Utils.rand(0.5, 1.2);
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - Game.Utils.rand(40, 100),
+        life, maxLife: life,
+        size: Game.Utils.rand(1, 3),
+        color: '#a85'
+      });
+    }
+  },
+
+  tankDestroyed(x, y, color) {
+    for (let i = 0; i < 20; i++) {
+      const angle = Game.Utils.rand(0, Math.PI * 2);
+      const speed = Game.Utils.rand(30, 120);
+      const life = Game.Utils.rand(0.4, 1.0);
+      this.particles.push({
+        x: x + Game.Utils.rand(-8, 8),
+        y: y + Game.Utils.rand(-8, 0),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - Game.Utils.rand(40, 100),
+        life, maxLife: life,
+        size: Game.Utils.rand(2, 5),
+        color
+      });
+    }
+  },
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.vy += 150 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  },
+
+  draw(ctx) {
+    for (const p of this.particles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size * a + 1, p.size * a + 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+};
+
+// ============================================================
+// SECTION 6b: FRACTAL SYSTEM
+// ============================================================
+Game.Fractal = {
+  segments: [],
+  carveMap: null,
+  originalHeights: null,
+  targetHeights: null,
+  timer: 0,
+  phase: 'idle',       // idle | expanding | pausing | collapsing
+  collapseProgress: 0,
+  collapseDuration: 0.8,
+  pauseTimer: 0,
+  pauseDuration: 0.3,
+  impactX: 0,
+  impactY: 0,
+  maxSpawnTime: 0,
+  crackOpacity: 1,
+  pulseFlash: 0,
+
+  start(x, y) {
+    const C = Game.Config;
+    this.impactX = x;
+    this.impactY = y;
+    this.segments = [];
+    this.carveMap = new Float32Array(C.WIDTH);
+    this.originalHeights = null;
+    this.targetHeights = null;
+    this.timer = 0;
+    this.collapseProgress = 0;
+    this.pauseTimer = 0;
+    this.crackOpacity = 1;
+    this.pulseFlash = 0;
+    this.phase = 'expanding';
+    this.maxSpawnTime = 0;
+    this._buildTree(x, y, 0);
+    this.segments.sort((a, b) => a.spawnTime - b.spawnTime);
+  },
+
+  // Midpoint displacement to create jagged polyline between two points
+  _makePolyline(x1, y1, x2, y2, depth) {
+    let points = [{x: x1, y: y1}, {x: x2, y: y2}];
+    const magnitude = Math.max(3, 15 - depth * 3);
+    // 2 subdivision passes
+    for (let pass = 0; pass < 2; pass++) {
+      const newPoints = [points[0]];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i];
+        const b = points[i + 1];
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 1) { newPoints.push(b); continue; }
+        // Perpendicular offset
+        const nx = -dy / len;
+        const ny = dx / len;
+        const scale = magnitude / (pass + 1);
+        const offset = Game.Utils.rand(-scale, scale);
+        newPoints.push({x: mx + nx * offset, y: my + ny * offset});
+        newPoints.push(b);
+      }
+      points = newPoints;
+    }
+    return points;
+  },
+
+  _buildTree(x, y, depth) {
+    if (depth > 3) return;
+    const C = Game.Config;
+    const branches = depth === 0 ? Game.Utils.randInt(3, 6) : Game.Utils.randInt(1, 2);
+    const baseLen = 120 * Math.pow(0.6, depth);
+    const carveWidthBase = Math.max(4, 17 - depth * 3);
+
+    for (let i = 0; i < branches; i++) {
+      const angle = Game.Utils.rand(-Math.PI + 0.2, Math.PI - 0.2);
+      const len = baseLen * Game.Utils.rand(0.7, 1.3);
+      const x2 = x + Math.cos(angle) * len;
+      const y2 = y + Math.abs(Math.sin(angle)) * len * 0.4 + len * Game.Utils.rand(0.2, 0.6);
+
+      const cx2 = Game.Utils.clamp(x2, 2, C.WIDTH - 2);
+      const cy2 = Game.Utils.clamp(y2, 10, C.HEIGHT - 2);
+
+      const spawnTime = (depth * 0.3) + Game.Utils.rand(0, 0.15);
+      if (spawnTime > this.maxSpawnTime) this.maxSpawnTime = spawnTime;
+
+      // Generate jagged polyline for this segment
+      const points = this._makePolyline(x, y, cx2, cy2, depth);
+
+      this.segments.push({
+        points,
+        x1: x, y1: y, x2: cx2, y2: cy2,
+        depth, spawnTime, carveWidth: carveWidthBase,
+        visible: false,
+        revealProgress: 0,
+        tipHeat: 0
+      });
+
+      // Pre-compute carve data along polyline with taper
+      this._markCarve(points, carveWidthBase);
+
+      this._buildTree(cx2, cy2, depth + 1);
+    }
+  },
+
+  _markCarve(points, baseWidth) {
+    const C = Game.Config;
+    const h = Game.Terrain.heights;
+    const totalPts = points.length;
+    for (let i = 0; i < totalPts - 1; i++) {
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const segLen = Math.sqrt(dx * dx + dy * dy);
+      if (segLen < 1) continue;
+      const steps = Math.ceil(segLen);
+      const tStart = i / (totalPts - 1);
+      const tEnd = (i + 1) / (totalPts - 1);
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const sx = p1.x + dx * t;
+        const sy = p1.y + dy * t;
+        // Taper: full width at start, 30% at tip + random variation
+        const globalT = Game.Utils.lerp(tStart, tEnd, t);
+        const taper = Game.Utils.lerp(1.0, 0.3, globalT) * Game.Utils.rand(0.85, 1.15);
+        const width = baseWidth * taper;
+        const halfW = width / 2;
+        for (let ox = -Math.ceil(halfW); ox <= Math.ceil(halfW); ox++) {
+          const ix = Math.round(sx + ox);
+          if (ix < 0 || ix >= C.WIDTH) continue;
+          const groundScreenY = C.HEIGHT - h[ix];
+          if (sy >= groundScreenY) {
+            this.carveMap[ix] += width * (1 / steps);
+          }
+        }
+      }
+    }
+  },
+
+  update(dt) {
+    if (this.phase === 'idle') return 'idle';
+    const C = Game.Config;
+
+    if (this.phase === 'expanding') {
+      this.timer += dt;
+      for (let i = 0; i < this.segments.length; i++) {
+        const seg = this.segments[i];
+        if (seg.spawnTime <= this.timer) {
+          if (!seg.visible) {
+            seg.visible = true;
+            seg.tipHeat = 1.0;
+            Game.Renderer.shake(0.08, 2);
+          }
+          // Animated growth: extend over 0.15s
+          if (seg.revealProgress < 1) {
+            seg.revealProgress = Math.min(1, seg.revealProgress + dt / 0.15);
+            // Spark particles at the growing tip
+            if (Math.random() < 0.5) {
+              const tip = this._getTipAt(seg.points, seg.revealProgress);
+              const a = Game.Utils.rand(0, Math.PI * 2);
+              const spd = Game.Utils.rand(15, 50);
+              const life = Game.Utils.rand(0.15, 0.35);
+              Game.Particles.particles.push({
+                x: tip.x, y: tip.y,
+                vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                life, maxLife: life,
+                size: Game.Utils.rand(1, 3),
+                color: `hsl(${Game.Utils.randInt(25, 45)}, ${Game.Utils.randInt(60, 90)}%, ${Game.Utils.randInt(40, 60)}%)`
+              });
+            }
+          }
+          // Cool down tip heat (warm flash fades over 0.3s)
+          if (seg.tipHeat > 0) {
+            seg.tipHeat = Math.max(0, seg.tipHeat - dt / 0.3);
+          }
+        }
+      }
+      if (this.timer >= this.maxSpawnTime + 0.2) {
+        this.phase = 'pausing';
+        this.pauseTimer = 0;
+        this.pulseFlash = 1.0;
+      }
+      return 'expanding';
+    }
+
+    if (this.phase === 'pausing') {
+      this.pauseTimer += dt;
+      // Pulse flash fades quickly
+      this.pulseFlash = Math.max(0, 1 - this.pauseTimer / 0.15);
+      // Screen shake buildup toward collapse
+      Game.Renderer.shake(0.05, 1 + this.pauseTimer * 10);
+      // Dust particles rising from crack lines
+      if (Math.random() < 0.4) {
+        const seg = this.segments[Game.Utils.randInt(0, this.segments.length - 1)];
+        if (seg && seg.visible) {
+          const pt = seg.points[Game.Utils.randInt(0, seg.points.length - 1)];
+          const life = Game.Utils.rand(0.3, 0.6);
+          Game.Particles.particles.push({
+            x: pt.x + Game.Utils.rand(-3, 3), y: pt.y,
+            vx: Game.Utils.rand(-10, 10), vy: Game.Utils.rand(-50, -20),
+            life, maxLife: life,
+            size: Game.Utils.rand(1, 3),
+            color: '#a96'
+          });
+        }
+      }
+      if (this.pauseTimer >= this.pauseDuration) {
+        this.phase = 'collapsing';
+        this.collapseProgress = 0;
+        this.crackOpacity = 1;
+        // Snapshot original heights and compute targets
+        const h = Game.Terrain.heights;
+        this.originalHeights = new Float32Array(C.WIDTH);
+        this.targetHeights = new Float32Array(C.WIDTH);
+        for (let x = 0; x < C.WIDTH; x++) {
+          this.originalHeights[x] = h[x];
+          this.targetHeights[x] = Math.max(0, h[x] - this.carveMap[x]);
+        }
+        Game.Particles.explode(this.impactX, this.impactY, 20, 20, 40);
+        Game.Renderer.shake(0.3, 5);
+      }
+      return 'pausing';
+    }
+
+    if (this.phase === 'collapsing') {
+      this.collapseProgress += dt / this.collapseDuration;
+      if (this.collapseProgress > 1) this.collapseProgress = 1;
+      // Fade crack visuals as terrain settles
+      this.crackOpacity = Math.max(0, 1 - this.collapseProgress);
+      // Ease-out cubic for smooth settling
+      const easeT = 1 - Math.pow(1 - this.collapseProgress, 3);
+      const h = Game.Terrain.heights;
+      for (let x = 0; x < C.WIDTH; x++) {
+        if (this.carveMap[x] <= 0) continue;
+        const prev = h[x];
+        h[x] = Game.Utils.lerp(this.originalHeights[x], this.targetHeights[x], easeT);
+        // Dust particles from dropping columns
+        const drop = prev - h[x];
+        if (drop > 0.3 && Math.random() < drop * 0.03) {
+          const gy = C.HEIGHT - h[x];
+          const life = Game.Utils.rand(0.2, 0.5);
+          Game.Particles.particles.push({
+            x: x, y: gy,
+            vx: Game.Utils.rand(-15, 15), vy: Game.Utils.rand(-40, -10),
+            life, maxLife: life,
+            size: Game.Utils.rand(1.5, 3.5),
+            color: '#a96'
+          });
+        }
+      }
+      // Screen shake that fades out as collapse settles
+      Game.Renderer.shake(0.06, 4 * (1 - this.collapseProgress));
+
+      if (this.collapseProgress >= 1) {
+        // Snap remaining to exact targets
+        for (let x = 0; x < C.WIDTH; x++) {
+          if (this.carveMap[x] > 0) h[x] = this.targetHeights[x];
+        }
+        this.phase = 'idle';
+        this.segments = [];
+        this.targetHeights = null;
+        this.originalHeights = null;
+        this.carveMap = null;
+        return 'done';
+      }
+      return 'collapsing';
+    }
+
+    return this.phase;
+  },
+
+  _polylineLength(points) {
+    let len = 0;
+    for (let i = 1; i < points.length; i++) {
+      const dx = points[i].x - points[i-1].x;
+      const dy = points[i].y - points[i-1].y;
+      len += Math.sqrt(dx * dx + dy * dy);
+    }
+    return len;
+  },
+
+  _getTipAt(points, t) {
+    if (t >= 1) return points[points.length - 1];
+    if (t <= 0) return points[0];
+    const totalLen = this._polylineLength(points);
+    const targetLen = totalLen * t;
+    let traveled = 0;
+    for (let i = 1; i < points.length; i++) {
+      const dx = points[i].x - points[i-1].x;
+      const dy = points[i].y - points[i-1].y;
+      const segLen = Math.sqrt(dx * dx + dy * dy);
+      if (traveled + segLen >= targetLen) {
+        const frac = segLen > 0 ? (targetLen - traveled) / segLen : 0;
+        return {
+          x: points[i-1].x + dx * frac,
+          y: points[i-1].y + dy * frac
+        };
+      }
+      traveled += segLen;
+    }
+    return points[points.length - 1];
+  },
+
+  // Draw partial polyline up to progress t (0-1)
+  _drawPolyline(ctx, points, t) {
+    if (points.length < 2 || t <= 0) return;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    if (t >= 1) {
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+    } else {
+      const totalLen = this._polylineLength(points);
+      const targetLen = totalLen * t;
+      let traveled = 0;
+      for (let i = 1; i < points.length; i++) {
+        const dx = points[i].x - points[i-1].x;
+        const dy = points[i].y - points[i-1].y;
+        const segLen = Math.sqrt(dx * dx + dy * dy);
+        if (traveled + segLen >= targetLen) {
+          const frac = segLen > 0 ? (targetLen - traveled) / segLen : 0;
+          ctx.lineTo(points[i-1].x + dx * frac, points[i-1].y + dy * frac);
+          break;
+        }
+        traveled += segLen;
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+    }
+    ctx.stroke();
+  },
+
+  draw(ctx) {
+    if (this.phase === 'idle') return;
+    const opacity = this.phase === 'collapsing' ? this.crackOpacity : 1;
+    if (opacity <= 0) return;
+
+    for (const seg of this.segments) {
+      if (!seg.visible || seg.revealProgress <= 0) continue;
+      const t = seg.revealProgress;
+      const baseAlpha = seg.depth === 0 ? 1.0 : seg.depth === 1 ? 0.7 : seg.depth === 2 ? 0.5 : 0.3;
+      const alpha = baseAlpha * opacity;
+      const baseWidth = Math.max(1, 3 - seg.depth * 0.5);
+      const pulseBoost = this.pulseFlash * 0.4;
+
+      // Layer 1: Wide soft outer glow
+      ctx.save();
+      ctx.shadowColor = `rgba(80, 50, 20, ${alpha * 0.3})`;
+      ctx.shadowBlur = 8;
+      ctx.strokeStyle = `rgba(40, 25, 10, ${(alpha * 0.25 + pulseBoost * 0.1).toFixed(3)})`;
+      ctx.lineWidth = baseWidth + 6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      this._drawPolyline(ctx, seg.points, t);
+      ctx.restore();
+
+      // Layer 2: Medium crack body (dark brown/black)
+      ctx.strokeStyle = `rgba(15, 10, 5, ${(alpha * 0.85 + pulseBoost * 0.15).toFixed(3)})`;
+      ctx.lineWidth = baseWidth + 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      this._drawPolyline(ctx, seg.points, t);
+
+      // Layer 3: Thin bright inner line (exposed earth + heat glow)
+      const heat = seg.tipHeat || 0;
+      const r = Math.round(60 + heat * 160 + pulseBoost * 80);
+      const g = Math.round(40 + heat * 80 + pulseBoost * 40);
+      const b = Math.round(20 + heat * 20);
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.7).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.5, baseWidth - 1);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      this._drawPolyline(ctx, seg.points, t);
+    }
+  }
+};
+
+// ============================================================
+// SECTION 7: RENDERER
+// ============================================================
+Game.Renderer = {
+  shakeTime: 0,
+  shakeMag: 0,
+  explosionFlashes: [],
+
+  shake(duration, magnitude) {
+    this.shakeTime = duration;
+    this.shakeMag = magnitude;
+  },
+
+  addFlash(x, y, radius) {
+    this.explosionFlashes.push({ x, y, radius, life: 0.15 });
+  },
+
+  drawSky(ctx) {
+    const C = Game.Config;
+    const grad = ctx.createLinearGradient(0, 0, 0, C.HEIGHT);
+    grad.addColorStop(0, '#0a0a2a');
+    grad.addColorStop(0.4, '#1a1040');
+    grad.addColorStop(0.7, '#2a1535');
+    grad.addColorStop(1, '#1a1028');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, C.WIDTH, C.HEIGHT);
+
+    // Stars
+    if (!this._stars) {
+      this._stars = [];
+      for (let i = 0; i < 60; i++) {
+        this._stars.push({
+          x: Game.Utils.rand(0, C.WIDTH),
+          y: Game.Utils.rand(0, C.HEIGHT * 0.5),
+          size: Game.Utils.rand(0.5, 1.5),
+          brightness: Game.Utils.rand(0.3, 0.8)
+        });
+      }
+    }
+    for (const s of this._stars) {
+      ctx.fillStyle = `rgba(255,255,255,${s.brightness})`;
+      ctx.fillRect(s.x, s.y, s.size, s.size);
+    }
+  },
+
+  drawTerrain(ctx) {
+    const C = Game.Config;
+    const h = Game.Terrain.heights;
+
+    // Main terrain fill
+    ctx.beginPath();
+    ctx.moveTo(0, C.HEIGHT);
+    for (let x = 0; x < C.WIDTH; x++) {
+      ctx.lineTo(x, C.HEIGHT - h[x]);
+    }
+    ctx.lineTo(C.WIDTH, C.HEIGHT);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(0, C.HEIGHT * 0.2, 0, C.HEIGHT);
+    grad.addColorStop(0, '#5a7a3a');
+    grad.addColorStop(0.3, '#4a6a2a');
+    grad.addColorStop(0.7, '#3a5520');
+    grad.addColorStop(1, '#2a3a18');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Edge highlight
+    ctx.beginPath();
+    ctx.moveTo(0, C.HEIGHT - h[0]);
+    for (let x = 1; x < C.WIDTH; x++) {
+      ctx.lineTo(x, C.HEIGHT - h[x]);
+    }
+    ctx.strokeStyle = 'rgba(140,200,80,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  },
+
+  drawExplosionFlashes(ctx, dt) {
+    for (let i = this.explosionFlashes.length - 1; i >= 0; i--) {
+      const f = this.explosionFlashes[i];
+      const a = f.life / 0.15;
+      ctx.fillStyle = `rgba(255,240,200,${a * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.radius * (1.5 - a * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      f.life -= dt;
+      if (f.life <= 0) this.explosionFlashes.splice(i, 1);
+    }
+  },
+
+  render(ctx, state, dt) {
+    const C = Game.Config;
+    ctx.save();
+
+    // Screen shake
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      const m = this.shakeMag * (this.shakeTime / C.SHAKE_DURATION);
+      ctx.translate(Game.Utils.rand(-m, m), Game.Utils.rand(-m, m));
+    }
+
+    this.drawSky(ctx);
+    this.drawTerrain(ctx);
+
+    // Fractal cracks (between terrain and tanks)
+    Game.Fractal.draw(ctx);
+
+    // Tanks
+    for (const t of state.tanks) {
+      Game.Tank.draw(ctx, t, t.id === state.currentPlayer);
+    }
+
+    // Projectile
+    Game.Projectile.draw(ctx);
+
+    // Explosion flashes
+    this.drawExplosionFlashes(ctx, dt);
+
+    // Particles
+    Game.Particles.draw(ctx);
+
+    ctx.restore();
+  }
+};
+
+// ============================================================
+// SECTION 8: GAME STATE
+// ============================================================
+Game.State = {
+  phase: 'menu',    // menu | aiming | firing | exploding | falling | gameover
+  tanks: [],
+  currentPlayer: 0,
+  wind: 0,
+  playerCount: 2,
+  explosionTimer: 0,
+  fallingChecks: 0,
+  pendingHits: [],
+
+  init(playerCount) {
+    const C = Game.Config;
+    this.playerCount = playerCount;
+    this.tanks = [];
+    this.phase = 'aiming';
+    this.currentPlayer = 0;
+    this.pendingHits = [];
+    this._fractalPending = false;
+
+    Game.Terrain.generate(C.WIDTH, C.HEIGHT);
+    Game.Renderer._stars = null; // regenerate stars
+    Game.Particles.particles = [];
+    Game.Projectile.active = null;
+    Game.Projectile.subProjectiles = [];
+    Game.Projectile.trail = [];
+    Game.Fractal.phase = 'idle';
+    Game.Fractal.segments = [];
+
+    // Place tanks evenly
+    const margin = 60;
+    const spacing = (C.WIDTH - margin * 2) / (playerCount - 1 || 1);
+    for (let i = 0; i < playerCount; i++) {
+      const x = playerCount === 1 ? C.WIDTH / 2 : Math.round(margin + spacing * i);
+      this.tanks.push(Game.Tank.create(i, x, C.COLORS[i], C.NAMES[i]));
+    }
+
+    this.randomizeWind();
+    this.updateHUD();
+  },
+
+  randomizeWind() {
+    this.wind = Game.Utils.rand(-Game.Config.WIND_MAX, Game.Config.WIND_MAX);
+  },
+
+  currentTank() {
+    return this.tanks[this.currentPlayer];
+  },
+
+  selectWeapon(idx) {
+    const t = this.currentTank();
+    if (!t || idx < 0 || idx >= Game.Config.WEAPONS.length) return;
+    if (t.ammo[idx] !== null && t.ammo[idx] <= 0) return;
+    t.weapon = idx;
+    this.updateHUD();
+  },
+
+  cycleWeapon() {
+    const t = this.currentTank();
+    if (!t) return;
+    const W = Game.Config.WEAPONS;
+    let next = t.weapon;
+    for (let i = 0; i < W.length; i++) {
+      next = (next + 1) % W.length;
+      if (t.ammo[next] === null || t.ammo[next] > 0) break;
+    }
+    t.weapon = next;
+    this.updateHUD();
+  },
+
+  fire() {
+    if (this.phase !== 'aiming') return;
+    const t = this.currentTank();
+    // Decrement ammo
+    if (t.ammo[t.weapon] !== null) {
+      t.ammo[t.weapon]--;
+    }
+    this.phase = 'firing';
+    this._firingHadHit = false;
+    Game.Projectile.fire(t);
+    // Auto-switch if ammo depleted
+    if (t.ammo[t.weapon] !== null && t.ammo[t.weapon] <= 0) {
+      t.weapon = 0; // Standard always available
+    }
+  },
+
+  nextTurn() {
+    this.randomizeWind();
+    let next = this.currentPlayer;
+    for (let i = 0; i < this.tanks.length; i++) {
+      next = (next + 1) % this.tanks.length;
+      if (this.tanks[next].alive) break;
+    }
+    this.currentPlayer = next;
+    this.phase = 'aiming';
+    this.updateHUD();
+  },
+
+  handleHit(x, y, weaponId) {
+    const C = Game.Config;
+    const weapon = C.WEAPONS[weaponId != null ? weaponId : 0];
+
+    // Terrain effect
+    if (weapon.type === 'fractal') {
+      // Small initial explosion + start fractal sequence
+      Game.Terrain.destroyCircle(x, y, weapon.radius);
+      Game.Particles.explode(x, y, weapon.particles, 80, 120);
+      Game.Fractal.start(x, y);
+      this._fractalPending = true;
+    } else if (weapon.type === 'dirt') {
+      Game.Terrain.addMound(x, y, weapon.radius);
+      Game.Particles.explode(x, y, weapon.particles, 70, 110); // green/brown hues
+    } else {
+      Game.Terrain.destroyCircle(x, y, weapon.radius);
+      Game.Particles.explode(x, y, weapon.particles);
+    }
+
+    // Visual effects
+    Game.Renderer.shake(C.SHAKE_DURATION, weapon.shake);
+    Game.Renderer.addFlash(x, y, weapon.radius);
+
+    // Dirt bomb: bury tanks caught under the mound
+    if (weapon.type === 'dirt') {
+      for (const t of this.tanks) {
+        if (!t.alive) continue;
+        const groundY = C.HEIGHT - Game.Terrain.getHeight(Math.round(t.x));
+        if (groundY < t.y - C.TANK_HEIGHT) {
+          t.alive = false;
+          t.hp = 0;
+          Game.Particles.tankDestroyed(t.x, t.y, t.color);
+        }
+      }
+    }
+
+    // Damage tanks (skip for dirt bomb)
+    if (weapon.damage > 0) {
+      for (const t of this.tanks) {
+        if (!t.alive) continue;
+        const d = Game.Utils.dist(x, y, t.x, t.y - C.TANK_HEIGHT / 2);
+        if (d < weapon.falloff) {
+          const falloff = 1 - (d / weapon.falloff);
+          const dmg = Math.round(weapon.damage * falloff);
+          t.hp = Math.max(0, t.hp - dmg);
+          if (t.hp <= 0) {
+            t.alive = false;
+            Game.Particles.tankDestroyed(t.x, t.y, t.color);
+          }
+        }
+      }
+    }
+  },
+
+  checkWinCondition() {
+    const alive = this.tanks.filter(t => t.alive);
+    if (alive.length <= 1) {
+      this.phase = 'gameover';
+      const winner = alive[0];
+      const titleEl = document.getElementById('gameover-title');
+      const msgEl = document.getElementById('gameover-msg');
+      if (winner) {
+        titleEl.style.color = winner.color;
+        titleEl.textContent = 'VICTORY';
+        msgEl.textContent = winner.name + ' wins!';
+      } else {
+        titleEl.style.color = '#888';
+        titleEl.textContent = 'DRAW';
+        msgEl.textContent = 'Everyone is destroyed!';
+      }
+      document.getElementById('gameover-screen').style.display = 'flex';
+      return true;
+    }
+    return false;
+  },
+
+  updateHUD() {
+    const t = this.currentTank();
+    if (!t) return;
+    document.getElementById('hud-player').textContent = t.name;
+    document.getElementById('hud-player').style.color = t.color;
+    document.getElementById('hud-angle').textContent = Math.round(t.angle);
+    document.getElementById('hud-power').textContent = Math.round(t.power);
+    document.getElementById('hud-hp').textContent = t.hp;
+
+    const W = Game.Config.WEAPONS[t.weapon];
+    const ammoStr = t.ammo[t.weapon] === null ? '' : ' [x' + t.ammo[t.weapon] + ']';
+    document.getElementById('hud-weapon').textContent = W.name + ammoStr;
+
+    const w = Math.round(this.wind);
+    document.getElementById('hud-wind').textContent = Math.abs(w);
+    const arrow = document.getElementById('wind-arrow');
+    if (w > 2) { arrow.innerHTML = '&rarr;'; }
+    else if (w < -2) { arrow.innerHTML = '&larr;'; }
+    else { arrow.innerHTML = '&middot;'; }
+  }
+};
+
+// ============================================================
+// SECTION 9: INPUT HANDLER
+// ============================================================
+Game.Input = {
+  keys: {},
+
+  init() {
+    document.addEventListener('keydown', (e) => {
+      this.keys[e.code] = true;
+
+      // Help toggle
+      if (e.code === 'KeyH' && Game.State.phase === 'aiming') {
+        const h = document.getElementById('help-overlay');
+        h.style.display = h.style.display === 'flex' ? 'none' : 'flex';
+        return;
+      }
+
+      // Close help on any key
+      if (document.getElementById('help-overlay').style.display === 'flex') {
+        document.getElementById('help-overlay').style.display = 'none';
+        return;
+      }
+
+      if (Game.State.phase === 'aiming') {
+        // Fire
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          Game.State.fire();
+          return;
+        }
+        // Cycle weapon
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          Game.State.cycleWeapon();
+          return;
+        }
+        // Direct weapon select (1-6)
+        const digitMatch = e.code.match(/^Digit([1-7])$/);
+        if (digitMatch) {
+          Game.State.selectWeapon(parseInt(digitMatch[1]) - 1);
+          return;
+        }
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+    });
+  },
+
+  update(dt) {
+    if (Game.State.phase !== 'aiming') return;
+    const t = Game.State.currentTank();
+    if (!t) return;
+
+    const angleSpeed = 60 * dt;
+    const powerSpeed = 40 * dt;
+
+    if (this.keys['ArrowLeft']) {
+      t.angle = Game.Utils.clamp(t.angle + angleSpeed, 0, 180);
+    }
+    if (this.keys['ArrowRight']) {
+      t.angle = Game.Utils.clamp(t.angle - angleSpeed, 0, 180);
+    }
+    if (this.keys['ArrowUp']) {
+      t.power = Game.Utils.clamp(t.power + powerSpeed, 1, Game.Config.MAX_POWER);
+    }
+    if (this.keys['ArrowDown']) {
+      t.power = Game.Utils.clamp(t.power - powerSpeed, 1, Game.Config.MAX_POWER);
+    }
+
+    Game.State.updateHUD();
+  }
+};
+
+// ============================================================
+// SECTION 10: MAIN LOOP
+// ============================================================
+Game.Main = {
+  canvas: null,
+  ctx: null,
+  lastTime: 0,
+
+  init() {
+    this.canvas = document.getElementById('canvas');
+    this.canvas.width = Game.Config.WIDTH;
+    this.canvas.height = Game.Config.HEIGHT;
+    this.ctx = this.canvas.getContext('2d');
+
+    Game.Input.init();
+    this._bindUI();
+    this._resizeCanvas();
+    window.addEventListener('resize', () => this._resizeCanvas());
+
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  _bindUI() {
+    document.getElementById('btn-new-game').addEventListener('click', () => this.startGame());
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      document.getElementById('gameover-screen').style.display = 'none';
+      this.showMenu();
+    });
+    document.getElementById('fire-btn').addEventListener('click', () => {
+      if (Game.State.phase === 'aiming') Game.State.fire();
+    });
+  },
+
+  _resizeCanvas() {
+    const container = document.getElementById('game-container');
+    const maxW = window.innerWidth;
+    const maxH = window.innerHeight;
+    const scale = Math.min(maxW / Game.Config.WIDTH, maxH / Game.Config.HEIGHT);
+    container.style.width = Math.floor(Game.Config.WIDTH * scale) + 'px';
+    container.style.height = Math.floor(Game.Config.HEIGHT * scale) + 'px';
+  },
+
+  showMenu() {
+    document.getElementById('menu-screen').style.display = 'flex';
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('fire-btn').style.display = 'none';
+    document.getElementById('gameover-screen').style.display = 'none';
+    Game.State.phase = 'menu';
+
+    // Generate preview terrain
+    Game.Terrain.generate(Game.Config.WIDTH, Game.Config.HEIGHT);
+    Game.Renderer._stars = null;
+  },
+
+  startGame() {
+    const count = parseInt(document.getElementById('player-count').value);
+    document.getElementById('menu-screen').style.display = 'none';
+    document.getElementById('hud').style.display = 'flex';
+    document.getElementById('fire-btn').style.display = 'block';
+    Game.State.init(count);
+  },
+
+  loop(now) {
+    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.lastTime = now;
+
+    this.update(dt);
+    Game.Renderer.render(this.ctx, Game.State, dt);
+
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  update(dt) {
+    const S = Game.State;
+
+    Game.Particles.update(dt);
+
+    if (S.phase === 'menu') return;
+
+    if (S.phase === 'aiming') {
+      Game.Input.update(dt);
+      return;
+    }
+
+    if (S.phase === 'firing') {
+      const results = Game.Projectile.update(dt, S.wind);
+      if (results) {
+        for (const r of results) {
+          if (r === 'miss') continue;
+          if (r.type === 'hit') {
+            S.handleHit(r.x, r.y, r.weaponId);
+            S._firingHadHit = true;
+          }
+        }
+        // All projectiles resolved?
+        const allDone = !Game.Projectile.active && Game.Projectile.subProjectiles.length === 0;
+        if (allDone) {
+          if (S._firingHadHit) {
+            S.phase = 'exploding';
+            S.explosionTimer = 0.3;
+          } else {
+            S.nextTurn();
+          }
+          S._firingHadHit = false;
+        }
+      }
+      return;
+    }
+
+    if (S.phase === 'exploding') {
+      S.explosionTimer -= dt;
+      if (S.explosionTimer <= 0) {
+        if (!S.checkWinCondition()) {
+          if (S._fractalPending) {
+            S._fractalPending = false;
+            S.phase = 'fracturing';
+          } else {
+            S.phase = 'falling';
+            S.fallingChecks = 0;
+          }
+        }
+      }
+      return;
+    }
+
+    if (S.phase === 'fracturing') {
+      const result = Game.Fractal.update(dt);
+      if (result === 'done' || result === 'idle') {
+        S.phase = 'collapsing_settle';
+      }
+      return;
+    }
+
+    if (S.phase === 'collapsing_settle') {
+      // Bury check: any tank now under terrain dies
+      const C = Game.Config;
+      for (const t of S.tanks) {
+        if (!t.alive) continue;
+        const groundY = C.HEIGHT - Game.Terrain.getHeight(Math.round(t.x));
+        if (groundY < t.y - C.TANK_HEIGHT) {
+          t.alive = false;
+          t.hp = 0;
+          Game.Particles.tankDestroyed(t.x, t.y, t.color);
+        }
+      }
+      if (!S.checkWinCondition()) {
+        S.phase = 'falling';
+        S.fallingChecks = 0;
+      }
+      return;
+    }
+
+    if (S.phase === 'falling') {
+      let anyFalling = false;
+      for (const t of S.tanks) {
+        if (Game.Tank.applyGravity(t, dt)) anyFalling = true;
+      }
+      if (!anyFalling) {
+        S.fallingChecks++;
+        // Extra frame check to make sure everything settled
+        if (S.fallingChecks > 2) {
+          // Check if any tank died from falling
+          if (!S.checkWinCondition()) {
+            S.nextTurn();
+          }
+        }
+      } else {
+        S.fallingChecks = 0;
+      }
+      return;
+    }
+  }
+};
+
+// ============================================================
+// SECTION 11: BOOT
+// ============================================================
+window.addEventListener('DOMContentLoaded', () => {
+  Game.Main.init();
+  Game.Main.showMenu();
+});
+</script>
+</body>
+</html>
