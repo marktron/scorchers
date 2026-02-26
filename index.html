@@ -220,6 +220,46 @@
     font-size: 12px;
   }
 
+  /* Tutorial overlay */
+  #tutorial-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.9);
+    z-index: 15;
+    color: #ccc;
+    font-size: 14px;
+  }
+
+  #tutorial-overlay h3 {
+    color: #f72;
+    font-size: 22px;
+    margin-bottom: 20px;
+    letter-spacing: 3px;
+  }
+
+  #tutorial-overlay .help-row {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 8px;
+    width: 320px;
+  }
+
+  #tutorial-overlay .help-key {
+    color: #fff;
+    min-width: 120px;
+    text-align: right;
+  }
+
+  #tutorial-overlay .help-close {
+    margin-top: 24px;
+    color: #888;
+    font-size: 12px;
+  }
+
   /* Fire button */
   #fire-btn {
     display: none;
@@ -276,6 +316,16 @@
     <h2 id="gameover-title">VICTORY</h2>
     <div class="winner-name" id="gameover-msg">Player 1 wins!</div>
     <button class="primary" id="btn-restart">NEW GAME</button>
+  </div>
+
+  <!-- Tutorial (first-time) -->
+  <div id="tutorial-overlay">
+    <h3>HOW TO PLAY</h3>
+    <div class="help-row"><span class="help-key">LEFT / RIGHT</span><span>Aim your turret</span></div>
+    <div class="help-row"><span class="help-key">UP / DOWN</span><span>Set shot power</span></div>
+    <div class="help-row"><span class="help-key">SPACE</span><span>Fire!</span></div>
+    <div class="help-row"><span class="help-key">TAB / 1-7</span><span>Switch weapons</span></div>
+    <div class="help-close">Press any key to start</div>
   </div>
 
   <!-- Help -->
@@ -1535,6 +1585,14 @@ Game.Input = {
     document.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
 
+      // Dismiss tutorial on any key
+      if (document.getElementById('tutorial-overlay').style.display === 'flex') {
+        document.getElementById('tutorial-overlay').style.display = 'none';
+        localStorage.setItem('scorchers_tutorial_seen', '1');
+        Game.State.phase = 'aiming';
+        return;
+      }
+
       // Help toggle
       if (e.code === 'KeyH' && Game.State.phase === 'aiming') {
         const h = document.getElementById('help-overlay');
@@ -1632,6 +1690,11 @@ Game.Main = {
     document.getElementById('fire-btn').addEventListener('click', () => {
       if (Game.State.phase === 'aiming') Game.State.fire();
     });
+    document.getElementById('tutorial-overlay').addEventListener('click', () => {
+      document.getElementById('tutorial-overlay').style.display = 'none';
+      localStorage.setItem('scorchers_tutorial_seen', '1');
+      Game.State.phase = 'aiming';
+    });
   },
 
   _resizeCanvas() {
@@ -1661,6 +1724,10 @@ Game.Main = {
     document.getElementById('hud').style.display = 'flex';
     document.getElementById('fire-btn').style.display = 'block';
     Game.State.init(count);
+    if (!localStorage.getItem('scorchers_tutorial_seen')) {
+      document.getElementById('tutorial-overlay').style.display = 'flex';
+      Game.State.phase = 'tutorial';
+    }
   },
 
   loop(now) {
